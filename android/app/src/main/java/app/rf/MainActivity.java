@@ -21,6 +21,7 @@ public class MainActivity extends Activity {
     w = new WebView(this);
     w.getSettings().setJavaScriptEnabled(true);
     w.getSettings().setDomStorageEnabled(true);
+    w.getSettings().setAllowFileAccess(true);
     w.setWebChromeClient(new WebChromeClient());
     w.addJavascriptInterface(this, "rf");
     setContentView(w);

@@ -1,3 +1,4 @@
+mod home;
 use jni::{JNIEnv, objects::{JClass, JString}, sys::jstring};
 use serde_json::json;
 use std::{fs, io, path::Path};
@@ -84,6 +85,7 @@ fn op(k: &str, a: &str, b: &str) -> io::Result<String> {
         "recent" => return Ok(recent(a)),
         "mkdir" => fs::create_dir(p)?,
         "hash" => return hash(a),
+        "home" => return Ok(json!({"html": home::render(p, b)}).to_string()),
         "zip" => compress(a, b)?,
         "unzip" => {
             let mut z = zip::ZipArchive::new(fs::File::open(p)?)?;
