@@ -24,6 +24,21 @@ public class MainActivity extends Activity {
     w.getSettings().setDomStorageEnabled(true);
     w.getSettings().setAllowFileAccess(true);
     w.setWebChromeClient(new WebChromeClient());
+    w.setWebViewClient(new WebViewClient() {
+      @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest q) {
+        if (!"thumb.local".equals(q.getUrl().getHost())) return null;
+        try {
+          File f = new File(q.getUrl().getPath());
+          android.util.Size size = new android.util.Size(192, 192);
+          android.graphics.Bitmap b = f.getName().toLowerCase().matches(".*\\.(mp4|mkv|webm|3gp|mov)")
+              ? android.media.ThumbnailUtils.createVideoThumbnail(f, size, null)
+              : android.media.ThumbnailUtils.createImageThumbnail(f, size, null);
+          java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+          b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, o);
+          return new WebResourceResponse("image/jpeg", null, new java.io.ByteArrayInputStream(o.toByteArray()));
+        } catch (Exception e) { return new WebResourceResponse("image/jpeg", null, new java.io.ByteArrayInputStream(new byte[0])); }
+      }
+    });
     w.addJavascriptInterface(this, "rf");
     setContentView(w);
     w.loadUrl("file:///android_asset/index.html");

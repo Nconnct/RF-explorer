@@ -18,6 +18,27 @@ fn ago(t: u64) -> String {
     }
 }
 
+type Files = Vec<(u64, String, u64)>;
+static CACHE: std::sync::Mutex<(u64, bool, Files)> = std::sync::Mutex::new((0, false, Vec::new()));
+
+/// Returns the cached newest files at once and rescans in the background when older than a minute.
+pub fn recent_files(root: &Path) -> (bool, Files) {
+    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let mut c = CACHE.lock().unwrap();
+    if !c.1 && now.saturating_sub(c.0) > 60 {
+        c.1 = true;
+        let root = root.to_path_buf();
+        std::thread::spawn(move || {
+            let mut v = Vec::new();
+            crate::walk(&root, &root, 4, &mut v);
+            v.sort_by(|a, b| b.0.cmp(&a.0));
+            v.truncate(50);
+            *CACHE.lock().unwrap() = (now, false, v);
+        });
+    }
+    (c.0 == 0, c.2.clone())
+}
+
 const QUICK: [(&str, &str, &str, &str, &str); 6] = [
     ("Desktop", "Desktop", "#18b4f5", "#0a84e0", "M25 22H47V38H25ZM36 38V45M29 45H43"),
     ("Downloads", "Download", "#12b98f", "#0a9472", "M36 18V40M27 32L36 41L45 32M26 47H46"),
@@ -40,10 +61,9 @@ pub fn render(root: &Path, favorites: &str) -> String {
         h += &format!(r#"<button data-go="{}">{}</button>"#, esc(&p), esc(n));
     }
     h += r#"</div><div class="card"><h3 data-go="recent">🕘 Recent ›</h3>"#;
-    let mut files = Vec::new();
-    crate::walk(root, root, 4, &mut files);
-    files.sort_by(|a, b| b.0.cmp(&a.0));
-    for (t, rel, _) in files.into_iter().take(8) {
+    let (loading, files) = recent_files(root);
+    if loading { h += "<small data-wait>Scanning…</small>"; }
+    for (t, rel, _) in files.into_iter().filter(|f| root.join(&f.1).exists()).take(8) {
         let full = root.join(&rel).to_string_lossy().into_owned();
         let p = Path::new(&rel);
         let name = p.file_name().unwrap_or_default().to_string_lossy();
@@ -51,7 +71,7 @@ pub fn render(root: &Path, favorites: &str) -> String {
         let ext = p.extension().unwrap_or_default().to_string_lossy().to_lowercase();
         let icon = if ["jpg", "jpeg", "png", "webp", "gif"].contains(&ext.as_str()) {
             let url = full.replace('%', "%25").replace('#', "%23").replace('?', "%3F");
-            format!(r#"<img loading="lazy" src="file://{}">"#, esc(&url))
+            format!(r#"<img loading="lazy" decoding="async" src="https://thumb.local{}">"#, esc(&url))
         } else {
             "<i>📄</i>".into()
         };

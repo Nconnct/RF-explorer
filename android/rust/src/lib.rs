@@ -33,10 +33,8 @@ fn walk(dir: &Path, root: &Path, depth: u8, out: &mut Vec<(u64, String, u64)>) {
 }
 
 fn recent(root: &str) -> String {
-    let mut v = Vec::new();
-    walk(Path::new(root), Path::new(root), 4, &mut v);
-    v.sort_by(|a, b| b.0.cmp(&a.0));
-    json!(v.iter().take(50).map(|(t, n, s)| json!({"d": false, "n": n, "s": s, "t": t})).collect::<Vec<_>>()).to_string()
+    let (_, v) = home::recent_files(Path::new(root));
+    json!(v.iter().filter(|f| Path::new(root).join(&f.1).exists()).map(|(t, n, s)| json!({"d": false, "n": n, "s": s, "t": t})).collect::<Vec<_>>()).to_string()
 }
 
 fn copy(a: &Path, b: &Path) -> io::Result<()> {
