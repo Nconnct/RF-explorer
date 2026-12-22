@@ -18,6 +18,7 @@ public class MainActivity extends Activity {
   protected void onCreate(Bundle s) {
     super.onCreate(s);
     StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder().build());
+    take(getIntent());
     w = new WebView(this);
     w.getSettings().setJavaScriptEnabled(true);
     w.getSettings().setDomStorageEnabled(true);
@@ -82,11 +83,82 @@ public class MainActivity extends Activity {
   }
   protected void onNewIntent(Intent i) {
     super.onNewIntent(i);
+    take(i);
     if (!"app.rf.INSTALL".equals(i.getAction())) return;
     int st = i.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999);
     if (st == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) startActivity((Intent) i.getParcelableExtra(Intent.EXTRA_INTENT));
     else say(st == android.content.pm.PackageInstaller.STATUS_SUCCESS ? "Installed" : "Install failed: " + i.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE));
   }
+  final java.util.List<Uri> incoming = new java.util.ArrayList<>();
+  void take(Intent i) {
+    String a = i.getAction();
+    if (!Intent.ACTION_SEND.equals(a) && !Intent.ACTION_SEND_MULTIPLE.equals(a)) return;
+    incoming.clear();
+    android.content.ClipData c = i.getClipData();
+    if (c != null) for (int k = 0; k < c.getItemCount(); k++) { Uri u = c.getItemAt(k).getUri(); if (u != null && "content".equals(u.getScheme())) incoming.add(u); }
+  }
+  @JavascriptInterface public int pending() { return incoming.size(); }
+  @JavascriptInterface public void save(String dir) {
+    java.util.List<Uri> list = new java.util.ArrayList<>(incoming);
+    incoming.clear();
+    queue.execute(() -> {
+      int ok = 0;
+      for (Uri u : list) {
+        String name = "shared";
+        try (android.database.Cursor c = getContentResolver().query(u, new String[]{"_display_name"}, null, null, null)) {
+          if (c != null && c.moveToFirst() && c.getString(0) != null) name = new File(c.getString(0)).getName();
+        } catch (Exception e) {}
+        File f = new File(dir, name);
+        for (int k = 1; f.exists(); k++) f = new File(dir, k + "-" + name);
+        try (java.io.InputStream in = getContentResolver().openInputStream(u); java.io.OutputStream out = new java.io.FileOutputStream(f)) { in.transferTo(out); ok++; }
+        catch (Exception e) {}
+      }
+      say("Saved " + ok + " of " + list.size());
+      w.post(() -> w.evaluateJavascript("load()", null));
+    });
+  }
+  @JavascriptInterface public String pdf(String path, int n) {
+    try (ParcelFileDescriptor fd = ParcelFileDescriptor.open(new File(path), ParcelFileDescriptor.MODE_READ_ONLY);
+         android.graphics.pdf.PdfRenderer r = new android.graphics.pdf.PdfRenderer(fd);
+         android.graphics.pdf.PdfRenderer.Page p = r.openPage(n)) {
+      android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(1200, Math.min(4000, 1200 * p.getHeight() / p.getWidth()), android.graphics.Bitmap.Config.ARGB_8888);
+      b.eraseColor(-1);
+      p.render(b, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+      java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+      b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o);
+      return r.getPageCount() + "," + android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP);
+    } catch (Exception e) { return ""; }
+  }
+  @JavascriptInterface public void wallpaper(String path) {
+    queue.execute(() -> {
+      try (java.io.InputStream in = new java.io.FileInputStream(path)) { android.app.WallpaperManager.getInstance(this).setStream(in); say("Wallpaper set"); }
+      catch (Exception e) { say("Failed: " + e.getMessage()); }
+    });
+  }
+  @JavascriptInterface public void ringtone(String path) {
+    if (!Settings.System.canWrite(this)) {
+      startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + getPackageName())));
+      return;
+    }
+    android.media.MediaScannerConnection.scanFile(this, new String[]{path}, null, (p, u) -> {
+      if (u == null) { say("Android could not add this file"); return; }
+      android.media.RingtoneManager.setActualDefaultRingtoneUri(this, android.media.RingtoneManager.TYPE_RINGTONE, u);
+      say("Ringtone set");
+    });
+  }
+  @JavascriptInterface public String share(String paths) {
+    stopShare();
+    try {
+      String ip = null;
+      for (java.net.NetworkInterface n : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces()))
+        for (java.net.InetAddress a : java.util.Collections.list(n.getInetAddresses()))
+          if (a instanceof java.net.Inet4Address && a.isSiteLocalAddress() && (ip == null || n.getName().startsWith("wlan"))) ip = a.getHostAddress();
+      if (ip == null) return "";
+      return new org.json.JSONObject(nativeOp("share", paths, ip)).getString("url");
+    } catch (Exception e) { return ""; }
+  }
+  @JavascriptInterface public void stopShare() { nativeOp("stopshare", "", ""); }
+  protected void onDestroy() { stopShare(); super.onDestroy(); }
   @JavascriptInterface public void send(String paths) {
     java.util.ArrayList<Uri> u = new java.util.ArrayList<>();
     for (String p : paths.split("\n")) if (new File(p).isFile()) u.add(Uri.fromFile(new File(p)));

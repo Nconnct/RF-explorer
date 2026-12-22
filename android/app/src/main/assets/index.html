@@ -16,6 +16,7 @@ body.black,body.black .card,body.black input,body.black button,body.black .ring 
 body{background:#0d1015}.card{background:#181b21;border-color:#262a32;border-radius:18px}#crumb{margin:4px 14px;background:#20242c;border-radius:16px}#crumb button{background:none;border:0}#cmd button{padding:12px 16px;border-radius:14px;background:#171a20}
 summary,.card h3{font-size:18px;font-weight:600}.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:20px 8px;padding-top:18px;text-align:center}.quick b{display:block;font-weight:400}
 .it img,.it i{width:40px;height:40px;object-fit:cover;border-radius:6px;font-style:normal;font-size:30px}.it button{background:none;border:0}nav button{margin:6px 10px;border-radius:30px;color:#a7b0c4}nav .on{color:#3d96ff}
+#ins img,#ins video,#ins audio{width:100%;max-height:75vh;object-fit:contain}#ins textarea{width:100%;height:75vh;background:#000;color:#eee;font:13px monospace;white-space:pre}
 </style>
 <header><span style="font-size:28px">🏠</span><b>Files</b><small id="busy"></small><button onclick="find()">🔍</button><button onclick="menu=!menu;draw()">⋮</button></header>
 <div class="row" id="tabs"></div><div class="row" id="crumb"></div><input id="q" placeholder="Search this folder" oninput="draw()" style="margin:0 10px;display:none">
@@ -33,14 +34,14 @@ function el(tag,cls,html,fn){const e=document.createElement(tag);e.className=cls
 function txt(e,s,v){e.querySelector(s).textContent=v;return e}
 const btn=(label,fn,cls='')=>{const b=el('button',cls,'',fn);b.textContent=label;return b};
 function go(p){if(p!=T().p){T().h.push(T().p);T().p=p}load()}
-function back(){if($('ins').style.display=='block'){$('ins').style.display='';return true}if(sel.size){sel.clear();draw();return true}if(!T().h.length)return false;T().p=T().h.pop();load();return true}
+function back(){if($('ins').style.display=='block'){if(dirty&&!confirm('Discard changes?'))return true;dirty=false;$('ins').style.display='';$('ins').replaceChildren();rf.stopShare();return true}if(sel.size){sel.clear();draw();return true}if(!T().h.length)return false;T().p=T().h.pop();load();return true}
 function load(){sel.clear();$('q').value='';const p=T().p;items=p=='recent'?run('recent',R):isDir()?run('list',p):[];localStorage.tabs=JSON.stringify(tabs);localStorage.at=at;draw()}
 function tab(i){at=i;load()}
 function add(p){tabs.push({p,h:[]});tab(tabs.length-1)}
 function close_(i){tabs.splice(i,1);if(i<at||at>=tabs.length)at--;tab(at)}
 function find(){const q=$('q');q.style.display=q.style.display?'':'none';q.value='';if(!q.style.display)q.focus();draw()}
 const size=n=>n>1e9?(n/1e9).toFixed(1)+' GB':n>1e6?(n/1e6).toFixed(1)+' MB':Math.ceil(n/1e3)+' KB';
-let busy=0,last=null,shown=[];
+let busy=0,last=null,shown=[],menu=false;
 function black(v){v=document.body.classList.toggle('black',v);localStorage.black=JSON.stringify(v)}
 black(load_('black',false));
 function job(k,a,b=''){busy++;status();rf.job(k,a,b)}
@@ -55,11 +56,37 @@ function range(p){const a=shown.indexOf(last),b=shown.indexOf(p);if(a<0)return p
 function openFile(p){const x=(p.match(/\.(\w+)$/)||[])[1]?.toLowerCase();
 if(x=='aab')return alert('AAB is a publishing format and can’t be installed directly. Convert it to .apks with bundletool.');
 if(x=='obb'){const k=prompt('Package name for this OBB',(base(p).match(/^(?:main|patch)\.\d+\.(.+)\.obb$/i)||[])[1]||'');if(k&&/^\w+(\.\w+)+$/.test(k)){const d=R+'/Android/obb/'+k;JSON.parse(rf.op('mkdir',d,''));job('copy',p,d+'/'+base(p))}return}
-if(!['apk','apks','xapk','apkm'].includes(x))return rf.open(p);
+if(!['apk','apks','xapk','apkm'].includes(x))return view(p,x);
 const list=x=='apk'?[]:JSON.parse(rf.apkList(p));if(x!='apk'&&!list.length)return alert('No APKs found. The file may be encrypted or damaged.');
 const s=$('ins');s.replaceChildren(txt(el('div','','<h3></h3>'),'h3',base(p)));
 for(const a of list){const l=el('label','','<input type="checkbox"> <span></span>');l.firstChild.checked=a.on;l.firstChild.value=a.n;s.append(txt(l,'span',a.n))}
 s.append(btn('Install',()=>{const n=[...s.querySelectorAll('input:checked')].map(i=>i.value);if(list.length&&!n.length)return;s.style.display='';rf.install(p,n.join('\n'))}),btn('Cancel',back));s.style.display='block'}
+let dirty=false;
+function screen(title,...kids){const s=$('ins');s.replaceChildren(txt(el('div','','<h3></h3>'),'h3',title),...kids,btn('Close',back));s.style.display='block'}
+const url=p=>'file://'+p.split('/').map(encodeURIComponent).join('/');
+function media(tag,p){const m=el(tag,'','');m.src=url(p);m.controls=true;m.autoplay=true;return m}
+function view(p,x){const n=base(p),has=l=>l.split(' ').includes(x);
+if(has('jpg jpeg png gif webp bmp svg'))return screen(n,media('img',p),btn('Set wallpaper',()=>rf.wallpaper(p)));
+if(has('mp4 mkv webm 3gp mov'))return screen(n,media('video',p),btn('Open in another player',()=>rf.open(p)));
+if(has('mp3 m4a aac ogg wav flac opus'))return screen(n,media('audio',p),btn('Set as ringtone',()=>rf.ringtone(p)));
+if(x=='pdf')return pdf(p,0);
+if(has('docx xlsx pptx'))return office(p);if(x=='zip'){return zipView(p)}
+if(has('txt md json xml html css js ts java kt rs py c h cpp sh toml yml yaml ini log csv conf properties gradle'))return edit(p);
+rf.open(p)}
+function pdf(p,i){const r=rf.pdf(p,i);if(!r)return rf.open(p);const[c,d]=r.split(','),m=el('img','','');m.src='data:image/png;base64,'+d;
+screen(base(p)+' ('+(i+1)+'/'+c+')',btn('‹ Prev',()=>i&&pdf(p,i-1)),btn('Next ›',()=>i+1<c&&pdf(p,i+1)),btn('⟳ Rotate',()=>change('pdfrotate',p,''+(i+1))&&pdf(p,i)),btn('Delete page',()=>confirm('Delete this page?')&&change('pdfdelete',p,''+(i+1))&&pdf(p,Math.max(0,i-1))),m)}
+function edit(p){const r=JSON.parse(rf.op('read',p,''));if(r.error)return alert(r.error);const t=el('textarea','','');t.value=r.text;t.oninput=()=>dirty=true;
+screen(base(p),btn('Save',()=>{const w=JSON.parse(rf.op('write',p,t.value));if(w.error)return alert(w.error);dirty=false;alert('Saved')}),t)}
+function newNote(){const n=prompt('File name','note.txt');if(!n)return;const p=here()+'/'+n;if(run('list',here()).some(x=>x.n==n))return edit(p);run('write',p,'');load();edit(p)}
+function download(){const u=prompt('Download link (saved to Download)');if(u)job('download',u.trim(),R+'/Download')}
+function lan(){const f=[...sel];if(!f.length)return alert('Press and hold files first, then tap LAN share');const u=rf.share(f.join('\n'));if(!u)return alert('Connect to Wi-Fi or turn on a hotspot');const d=el('p','','');d.textContent=u;d.style.userSelect='text';screen('Open this on the other device',d,el('small','','Same network only. Not encrypted. Close to stop.'))}
+function change(k,a,b){const r=JSON.parse(rf.op(k,a,b));if(r.error){alert(r.error);return false}return true}
+function zipView(p){const rows=run('ziplist',p).map(n=>{const d=el('div','it','<div></div><button>✕</button>');d.querySelector('button').onclick=()=>confirm('Remove '+n+' from zip?')&&change('zipdel',p,n)&&zipView(p);return txt(d,'div',n)});
+if(cb)rows.unshift(btn('Add '+cb.p.length+' copied file(s)',()=>change('zipadd',p,cb.p.join('\n'))&&zipView(p)));
+screen(base(p),btn('Extract',()=>{back();job('unzip',p,p.replace(/\.zip$/i,''))}),...rows)}
+function office(p){const r=JSON.parse(rf.op('office',p,''));if(r.error)return alert(r.error);
+const boxes=r.parts.map(v=>{const i=el('input','','');i.value=v;i.style.width='100%';i.oninput=()=>dirty=true;return i});
+screen(base(p),btn('Save',()=>{if(change('officesave',p,JSON.stringify(boxes.map(b=>b.value)))){dirty=false;alert('Saved')}}),btn('Open in Office app',()=>rf.open(p)),...boxes)}
 function folder(n){const p=R+'/'+n;JSON.parse(rf.op('mkdir',p,''));go(p)}
 function card(title){const c=el('div','card','<h3></h3>');txt(c,'h3',title);$('m').append(c);return c}
 function row(x){const p=(T().p=='recent'?R:T().p)+'/'+x.n;const e=el('div','it'+(sel.has(p)?' sel':''),`<span class="f" style="--c:${x.d?'#e8a62c':'#3b4658'}"></span><div><b></b><small>${x.d?x.s+' items':size(x.s)} · ${new Date(x.t*1000).toLocaleDateString()}</small></div>`,()=>{if(sel.size)pick(p);else x.d?go(p):openFile(p)});
@@ -69,12 +96,12 @@ function home(){const[f,t]=rf.space().split(',').map(Number),u=Math.round((t-f)/
 card('Internal Storage').append(el('div','row',`<div class="ring" style="background:conic-gradient(#f0625a ${u}%,#2c3646 0)"><span>${u}%</span></div><div><b>${size(t-f)} / ${size(t)}</b><small>${size(f)} free</small></div>`,()=>go(R)));
 const g=el('div','g','');for(const[n,d,c,i]of[['Desktop','Desktop','#2f86f6','🖥'],['Downloads','Download','#22b573','↓'],['Documents','Documents','#2aa9d6','≡'],['Videos','Movies','#8b55e6','▶'],['Pictures','Pictures','#f0a11e','▲'],['Music','Music','#ef5b6b','♪']]){const q=el('div','q',`<span class="f">${i}</span><b>${n}</b>`,()=>folder(d));q.style.setProperty('--c',c);q.oncontextmenu=e=>{e.preventDefault();add(R+'/'+d)};g.append(q)}card('Quick Access Folders').append(g);
 tools();const c=card('★ Favorites');if(!fav.length)c.append(el('small','','Select a folder, then tap Favorite.'));for(const p of fav)c.append(btn(name(p),()=>go(p)))}
-function tools(){const g=el('div','g t5','');for(const[n,i,c,fn]of[['Cleaner','🧹','#14a89a',()=>go(BIN)],['Cloud Drive','☁','#2f9bea'],['Compressed','🗜','#f26b35'],['File Sender','➤','#7b5be6'],['Note Editor','📝','#c99a2e'],['Network','🌐','#14a89a'],['Recycle Bin','🗑','#e9506e',()=>go(BIN)],['Downloader','↓','#ee8f12'],['View on PC','💻','#b84fc4'],['Safe Vault','🔒','#2ea86a']]){const e=el('div','tool',`<i style="--c:${c}">${i}</i>${n}`,fn||(()=>alert(n+' is not built yet')));if(n=='Recycle Bin')e.onclick=()=>{JSON.parse(rf.op('mkdir',BIN,''));go(BIN)};if(n=='Cleaner')e.onclick=empty;g.append(e)}card('Power Tools').append(g)}
+function tools(){const g=el('div','g t5','');for(const[n,i,c,fn]of[['Cleaner','🧹','#14a89a',()=>go(BIN)],['Cloud Drive','☁','#2f9bea'],['Compressed','🗜','#f26b35'],['File Sender','➤','#7b5be6'],['Note Editor','📝','#c99a2e'],['Network','🌐','#14a89a'],['Recycle Bin','🗑','#e9506e',()=>go(BIN)],['Downloader','↓','#ee8f12'],['View on PC','💻','#b84fc4'],['Safe Vault','🔒','#2ea86a']]){const e=el('div','tool',`<i style="--c:${c}">${i}</i>${n}`,{'Downloader':download,'Note Editor':newNote,'File Sender':lan,'View on PC':lan,'Compressed':()=>alert('Tap a .zip file to open it, or select files and tap Zip')}[n]||fn||(()=>alert(n+' is not built yet')));if(n=='Recycle Bin')e.onclick=()=>{JSON.parse(rf.op('mkdir',BIN,''));go(BIN)};if(n=='Cleaner')e.onclick=empty;g.append(e)}card('Power Tools').append(g)}
 function empty(){JSON.parse(rf.op('mkdir',BIN,''));const l=run('list',BIN);if(!l.length)return alert('Recycle Bin is empty');if(confirm('Permanently delete '+l.length+' items in Recycle Bin?')){l.forEach(x=>run('delete',BIN+'/'+x.n));load()}}
 function draw(){const p=T().p;
 $('tabs').replaceChildren(...tabs.map((t,i)=>{const b=btn(name(t.p),()=>tab(i),i==at?'on':'');if(i==at&&tabs.length>1){const x=el('span','',' ✕',e=>{e.stopPropagation();close_(i)});b.append(x)}return b}),btn('+ New tab',()=>add('')),btn('🌓 Black',()=>black()));$('tabs').style.display=p||menu||tabs.length>1?'':'none';
 const parts=[btn('⌂ Home',()=>go(''))];if(isDir()){let a=R;parts.push(btn('Internal Storage',()=>go(R)));for(const s of p.slice(R.length+1).split('/').filter(Boolean)){a+='/'+s;const d=a;parts.push(btn('› '+s,()=>go(d)))}}else if(p)parts.push(btn('› '+name(p),null));$('crumb').replaceChildren(...parts);
-const c=[];if(sel.size){c.push(btn(sel.size+' selected ✕',back,'on'),btn('✂ Cut',()=>clip('move')),btn('⧉ Copy',()=>clip('copy')),btn('🗑 Delete',del),btn('➤ Send',()=>rf.send([...sel].join('\n'))),btn('★ Favorite',star));c.push(btn('🗜 Zip',zipUp));if(sel.size>1)c.push(btn('Batch rename',batch));if(sel.size==1&&/\.zip$/i.test([...sel][0]))c.push(btn('Extract',unzip));if(sel.size==1)c.push(btn('SHA-256',sum),btn('Rename',ren),btn('Open in new tab',()=>add([...sel][0])))}else{c.push(btn('⊕ New',mk));const no=()=>alert('Press and hold a file first');if(!p)c.push(btn('✂ Cut',no),btn('⧉ Copy',no),btn('🗑 Delete',no));if(cb)c.push(btn('Paste '+cb.p.length,paste,'on'));c.push(btn('⇅ '+['Name','Newest','Largest'][sort],()=>{sort=(sort+1)%3;draw()}))}$('cmd').replaceChildren(...c);
+const c=[];if(sel.size){c.push(btn(sel.size+' selected ✕',back,'on'),btn('✂ Cut',()=>clip('move')),btn('⧉ Copy',()=>clip('copy')),btn('🗑 Delete',del),btn('📡 LAN share',lan),btn('➤ Send',()=>rf.send([...sel].join('\n'))),btn('★ Favorite',star));c.push(btn('🗜 Zip',zipUp));if(sel.size>1)c.push(btn('Batch rename',batch));if(sel.size==1&&/\.zip$/i.test([...sel][0]))c.push(btn('Extract',unzip));if(sel.size==1)c.push(btn('SHA-256',sum),btn('Rename',ren),btn('Open in new tab',()=>add([...sel][0])))}else{c.push(btn('⊕ New',mk));if(rf.pending())c.push(btn('⬇ Save '+rf.pending()+' here',()=>rf.save(here()),'on'));const no=()=>alert('Press and hold a file first');if(!p)c.push(btn('✂ Cut',no),btn('⧉ Copy',no),btn('🗑 Delete',no));if(cb)c.push(btn('Paste '+cb.p.length,paste,'on'));c.push(btn('⇅ '+['Name','Newest','Largest'][sort],()=>{sort=(sort+1)%3;draw()}))}$('cmd').replaceChildren(...c);
 shown=[];$('m').replaceChildren();const q=$('q').value.toLowerCase();
 if(p==''&&!q){$('m').innerHTML=run('home',R,JSON.stringify(fav)).html||'';$('m').querySelectorAll('[data-open]').forEach(e=>e.classList.toggle('sel',sel.has(e.dataset.open)))}else if(p=='tools')tools();else{let l=items.filter(x=>x.n.toLowerCase().includes(q)&&x.n[0]!='.');if(sort)l=[...l].sort((a,b)=>sort==1?b.t-a.t:b.s-a.s);l.forEach(x=>$('m').append(row(x)));if(!l.length)$('m').append(el('small','card','Nothing here'))}
 $('nav').replaceChildren(...[['⌂<br>Home',''],['📁<br>Files',R],['🕘<br>Recent','recent'],['▦<br>More','tools']].map(([h,v])=>el('button',(v==R?isDir():p==v)?'on':'',h,()=>go(v))))}

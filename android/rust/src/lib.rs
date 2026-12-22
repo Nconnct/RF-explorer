@@ -1,3 +1,4 @@
+mod edit;
 mod home;
 use jni::{JNIEnv, objects::{JClass, JString}, sys::jstring};
 use serde_json::json;
@@ -85,6 +86,23 @@ fn op(k: &str, a: &str, b: &str) -> io::Result<String> {
         "recent" => return Ok(recent(a)),
         "mkdir" => fs::create_dir(p)?,
         "hash" => return hash(a),
+        "read" => {
+            if fs::metadata(p)?.len() > 1_000_000 { return Err(io::Error::other("File is over 1 MB")); }
+            return Ok(json!({"text": fs::read_to_string(p)?}).to_string());
+        }
+        "write" => { let t = format!("{a}.tmp~"); fs::write(&t, b)?; fs::rename(&t, p)? }
+        "zipdel" => edit::zip_delete(a, b)?,
+        "zipadd" => edit::zip_add(a, b)?,
+        "office" => return edit::office_read(a),
+        "officesave" => edit::office_write(a, b)?,
+        "pdfrotate" | "pdfdelete" => edit::pdf_edit(a, b.parse().unwrap_or(0), k == "pdfdelete")?,
+        "download" => edit::download(a, b)?,
+        "share" => return edit::share(a, b),
+        "stopshare" => edit::stop(),
+        "ziplist" => {
+            let z = zip::ZipArchive::new(fs::File::open(p)?)?;
+            return Ok(json!(z.file_names().collect::<Vec<_>>()).to_string());
+        }
         "home" => return Ok(json!({"html": home::render(p, b)}).to_string()),
         "zip" => compress(a, b)?,
         "unzip" => {
