@@ -1,39 +1,63 @@
-<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>
-*{box-sizing:border-box;margin:0}body{font:14px "Segoe UI",system-ui;background:#f3f6fb;color:#1b1b1b;height:100vh;display:flex;flex-direction:column}
-.bar{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid #e3e6ea}
-button,input{font:inherit;background:none;border:0;color:inherit;padding:8px}
-.box{background:#fff;border:1px solid #e3e6ea;border-radius:6px;flex:1;min-width:0}
-main{flex:1;overflow:auto;padding:10px}h3{font-size:14px;margin:8px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
-.card{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid #e3e6ea;border-radius:8px;padding:10px;min-width:0}
-.card.sel{background:#cce4f7;border-color:#0067c0}.t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}small{display:block;color:#666}
-i{width:32px;height:25px;border-radius:3px;background:#ffcc4d;border-top:5px solid #e8a820;flex:none}i.f{width:24px;height:30px;margin:0 4px;background:#fff;border:1px solid #888}
-progress{width:100%;height:8px;accent-color:#0067c0}nav{justify-content:space-around;border-top:1px solid #e3e6ea}
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><style>
+*{box-sizing:border-box;margin:0}body{font:14px Roboto,system-ui;background:#10141c;color:#e8edf5;height:100vh;display:flex;flex-direction:column;user-select:none}
+button,input{font:inherit;color:inherit;background:#1c232f;border:1px solid #2c3646;border-radius:10px;padding:8px 12px;white-space:nowrap}
+header,.row{display:flex;gap:8px;align-items:center;padding:6px 10px}header b{font-size:22px;flex:1}header button{background:none;border:0}
+.row{overflow-x:auto;flex:none}.on{color:#4c9dff;border-color:#4c9dff}main{flex:1;overflow:auto;padding:0 10px}
+.card{background:#19202b;border:1px solid #2c3646;border-radius:14px;padding:12px;margin:10px 0}h3{font-size:15px;margin-bottom:10px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.t5{grid-template-columns:repeat(5,1fr)}
+.q{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;border:1px solid var(--c);background:color-mix(in srgb,var(--c) 18%,#19202b)}
+.f{width:38px;height:30px;flex:none;border-radius:5px;background:var(--c);border-top:6px solid #0004;display:grid;place-items:center;color:#fff}
+.tool{text-align:center;font-size:11px}.tool i{display:grid;place-items:center;width:42px;height:42px;margin:0 auto 4px;border-radius:12px;background:var(--c);font-style:normal;font-size:20px}
+.it{display:flex;gap:12px;align-items:center;padding:9px 6px;border-radius:10px}.it.sel{background:#22436b}.it div{min-width:0;flex:1;overflow-wrap:anywhere}small{display:block;color:#93a0b5}
+.ring{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;flex:none}.ring span{background:#19202b;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:18px}
+nav{display:flex;border-top:1px solid #2c3646}nav button{flex:1;background:none;border:0;font-size:12px}nav .on{background:#1d3354}
 </style>
-<div class="bar"><b style="font-size:18px;flex:1">File Explorer</b></div>
-<div class="bar"><input class="box" id="q" placeholder="Search" oninput="draw()"></div>
-<div class="bar"><button onclick="up()">↑</button><div class="box t" style="padding:8px" id="path"></div><button onclick="load()">⟳</button></div>
-<div class="bar" style="overflow:auto"><button onclick="mk()">⊕ New</button><button onclick="clip('move')">Cut</button><button onclick="clip('copy')">Copy</button><button onclick="paste()">Paste</button><button onclick="ren()">Rename</button><button onclick="del()">Delete</button></div>
-<main id="m"></main><div class="bar" id="st"></div>
-<nav class="bar"><button onclick="go('')">This PC</button><button onclick="go(R+'/Download')">Downloads</button></nav>
+<header><b>Files Pro</b><button onclick="find()">🔍</button></header>
+<div class="row" id="tabs"></div><div class="row" id="crumb"></div><input id="q" placeholder="Search this folder" oninput="draw()" style="margin:0 10px;display:none">
+<div class="row" id="cmd"></div><main id="m"></main>
+<nav id="nav"></nav>
 <script>
-const R=rf.root(),$=id=>document.getElementById(id);let cur='',items=[],sel=null,cb=null;
+const R=rf.root(),BIN=R+'/.RecycleBin',$=i=>document.getElementById(i);
+const load_=(k,d)=>{try{return JSON.parse(localStorage[k])}catch(e){return d}};
+let tabs=load_('tabs',[{p:'',h:[]}]),at=load_('at',0),fav=load_('fav',[]),sel=new Set,cb=null,items=[],sort=0;
+if(!tabs[at])at=0;
+const T=()=>tabs[at],name=p=>p==''?'Home':p=='recent'?'Recent':p=='tools'?'Tools':p==R?'Internal Storage':p.slice(p.lastIndexOf('/')+1),isDir=()=>T().p[0]=='/',here=()=>isDir()?T().p:R;
 function run(k,a,b=''){const r=JSON.parse(rf.op(k,a,b));if(r.error){alert(r.error);return[]}return r}
-function go(p){cur=p;sel=null;$('q').value='';load()}
-function load(){items=run('list',cur||R);draw()}
-function up(){if(cur)go(cur==R?'':cur.slice(0,cur.lastIndexOf('/')))}
+function el(tag,cls,html,fn){const e=document.createElement(tag);e.className=cls;e.innerHTML=html;e.onclick=fn||null;return e}
+function txt(e,s,v){e.querySelector(s).textContent=v;return e}
+const btn=(label,fn,cls='')=>{const b=el('button',cls,'',fn);b.textContent=label;return b};
+function go(p){if(p!=T().p){T().h.push(T().p);T().p=p}load()}
+function back(){if(sel.size){sel.clear();draw();return true}if(!T().h.length)return false;T().p=T().h.pop();load();return true}
+function load(){sel.clear();$('q').value='';const p=T().p;items=p=='recent'?run('recent',R):isDir()?run('list',p):[];localStorage.tabs=JSON.stringify(tabs);localStorage.at=at;draw()}
+function tab(i){at=i;load()}
+function add(p){tabs.push({p,h:[]});tab(tabs.length-1)}
+function close_(i){tabs.splice(i,1);if(i<at||at>=tabs.length)at--;tab(at)}
+function find(){const q=$('q');q.style.display=q.style.display?'':'none';q.value='';if(!q.style.display)q.focus();draw()}
 const size=n=>n>1e9?(n/1e9).toFixed(1)+' GB':n>1e6?(n/1e6).toFixed(1)+' MB':Math.ceil(n/1e3)+' KB';
-function card(html,tap,hold){const d=document.createElement('div');d.className='card';d.innerHTML=html;d.onclick=tap;d.oncontextmenu=e=>{e.preventDefault();hold&&hold(d)};return d}
-function draw(){const m=$('m'),q=$('q').value.toLowerCase();m.innerHTML='<h3>'+(cur?'':'Folders')+'</h3><div class="grid"></div>';
-$('path').textContent=cur?cur.replace(R,'This PC'):'This PC';const g=m.lastChild;
-const list=items.filter(x=>x.n.toLowerCase().includes(q)&&x.n[0]!='.');
-for(const x of list){const p=(cur||R)+'/'+x.n;const c=card(`<i class="${x.d?'':'f'}"></i><div class="t"><span></span><small>${x.d?x.s+' items':size(x.s)}</small></div>`,()=>x.d?go(p):rf.open(p),d=>{sel=p;g.querySelectorAll('.sel').forEach(e=>e.classList.remove('sel'));d.classList.add('sel')});c.querySelector('span').textContent=x.n;g.append(c)}
-if(!cur){const[f,t]=rf.space().split(',');m.insertAdjacentHTML('beforeend',`<h3>Devices and drives</h3>`);m.append(card(`<div class="t">Internal storage (C:)<progress value="${t-f}" max="${t}"></progress><small>${size(+f)} free of ${size(+t)}</small></div>`,()=>go(R)))}
-$('st').textContent=list.length+' items'}
-function mk(){const n=prompt('New folder name');if(n){run('mkdir',(cur||R)+'/'+n);load()}}
-function clip(k){if(sel)cb={k,p:sel}}
-function paste(){if(cb){run(cb.k,cb.p,(cur||R)+'/'+cb.p.split('/').pop());if(cb.k=='move')cb=null;load()}}
-function ren(){if(!sel)return;const n=prompt('Rename',sel.split('/').pop());if(n){run('move',sel,sel.slice(0,sel.lastIndexOf('/')+1)+n);sel=null;load()}}
-function del(){if(sel&&confirm('Permanently delete '+sel.split('/').pop()+'?')){run('delete',sel);sel=null;load()}}
+function folder(n){const p=R+'/'+n;JSON.parse(rf.op('mkdir',p,''));go(p)}
+function card(title){const c=el('div','card','<h3></h3>');txt(c,'h3',title);$('m').append(c);return c}
+function row(x){const p=(T().p=='recent'?R:T().p)+'/'+x.n;const e=el('div','it'+(sel.has(p)?' sel':''),`<span class="f" style="--c:${x.d?'#e8a62c':'#3b4658'}"></span><div><b></b><small>${x.d?x.s+' items':size(x.s)} · ${new Date(x.t*1000).toLocaleDateString()}</small></div>`,()=>{if(sel.size)pick(p);else x.d?go(p):rf.open(p)});
+e.oncontextmenu=v=>{v.preventDefault();pick(p)};return txt(e,'b',x.n)}
+function pick(p){sel.has(p)?sel.delete(p):sel.add(p);draw()}
+function home(){const[f,t]=rf.space().split(',').map(Number),u=Math.round((t-f)/t*100);
+card('Internal Storage').append(el('div','row',`<div class="ring" style="background:conic-gradient(#f0625a ${u}%,#2c3646 0)"><span>${u}%</span></div><div><b>${size(t-f)} / ${size(t)}</b><small>${size(f)} free</small></div>`,()=>go(R)));
+const g=el('div','g','');for(const[n,d,c,i]of[['Desktop','Desktop','#2f86f6','🖥'],['Downloads','Download','#22b573','↓'],['Documents','Documents','#2aa9d6','≡'],['Videos','Movies','#8b55e6','▶'],['Pictures','Pictures','#f0a11e','▲'],['Music','Music','#ef5b6b','♪']]){const q=el('div','q',`<span class="f">${i}</span><b>${n}</b>`,()=>folder(d));q.style.setProperty('--c',c);q.oncontextmenu=e=>{e.preventDefault();add(R+'/'+d)};g.append(q)}card('Quick Access Folders').append(g);
+tools();const c=card('★ Favorites');if(!fav.length)c.append(el('small','','Select a folder, then tap Favorite.'));for(const p of fav)c.append(btn(name(p),()=>go(p)))}
+function tools(){const g=el('div','g t5','');for(const[n,i,c,fn]of[['Cleaner','🧹','#14a89a',()=>go(BIN)],['Cloud Drive','☁','#2f9bea'],['Compressed','🗜','#f26b35'],['File Sender','➤','#7b5be6'],['Note Editor','📝','#c99a2e'],['Network','🌐','#14a89a'],['Recycle Bin','🗑','#e9506e',()=>go(BIN)],['Downloader','↓','#ee8f12'],['View on PC','💻','#b84fc4'],['Safe Vault','🔒','#2ea86a']]){const e=el('div','tool',`<i style="--c:${c}">${i}</i>${n}`,fn||(()=>alert(n+' is not built yet')));if(n=='Recycle Bin')e.onclick=()=>{JSON.parse(rf.op('mkdir',BIN,''));go(BIN)};if(n=='Cleaner')e.onclick=empty;g.append(e)}card('Power Tools').append(g)}
+function empty(){JSON.parse(rf.op('mkdir',BIN,''));const l=run('list',BIN);if(!l.length)return alert('Recycle Bin is empty');if(confirm('Permanently delete '+l.length+' items in Recycle Bin?')){l.forEach(x=>run('delete',BIN+'/'+x.n));load()}}
+function draw(){const p=T().p;
+$('tabs').replaceChildren(...tabs.map((t,i)=>{const b=btn(name(t.p),()=>tab(i),i==at?'on':'');if(i==at&&tabs.length>1){const x=el('span','',' ✕',e=>{e.stopPropagation();close_(i)});b.append(x)}return b}),btn('+',()=>add('')));
+const parts=[btn('⌂ Home',()=>go(''))];if(isDir()){let a=R;parts.push(btn('Internal Storage',()=>go(R)));for(const s of p.slice(R.length+1).split('/').filter(Boolean)){a+='/'+s;const d=a;parts.push(btn('› '+s,()=>go(d)))}}else if(p)parts.push(btn('› '+name(p),null));$('crumb').replaceChildren(...parts);
+const c=[];if(sel.size){c.push(btn(sel.size+' selected ✕',back,'on'),btn('✂ Cut',()=>clip('move')),btn('⧉ Copy',()=>clip('copy')),btn('🗑 Delete',del),btn('➤ Send',()=>rf.send([...sel].join('\n'))),btn('★ Favorite',star));if(sel.size==1)c.push(btn('Rename',ren),btn('Open in new tab',()=>add([...sel][0])))}else{c.push(btn('⊕ New',mk));if(cb)c.push(btn('Paste '+cb.p.length,paste,'on'));c.push(btn('⇅ '+['Name','Newest','Largest'][sort],()=>{sort=(sort+1)%3;draw()}))}$('cmd').replaceChildren(...c);
+$('m').replaceChildren();const q=$('q').value.toLowerCase();
+if(p==''&&!q)home();else if(p=='tools')tools();else{let l=items.filter(x=>x.n.toLowerCase().includes(q)&&x.n[0]!='.');if(sort)l=[...l].sort((a,b)=>sort==1?b.t-a.t:b.s-a.s);l.forEach(x=>$('m').append(row(x)));if(!l.length)$('m').append(el('small','card','Nothing here'))}
+$('nav').replaceChildren(...[['⌂<br>Home',''],['📁<br>Files',R],['🧰<br>Tools','tools'],['🕘<br>Recent','recent']].map(([h,v])=>el('button',(v==R?isDir():p==v)?'on':'',h,()=>go(v))))}
+function mk(){const n=prompt('New folder name');if(n){run('mkdir',here()+'/'+n);load()}}
+function clip(k){cb={k,p:[...sel]};sel.clear();draw()}
+function paste(){if(!isDir())return alert('Open a folder first');cb.p.forEach(a=>run(cb.k,a,here()+'/'+a.split('/').pop()));if(cb.k=='move')cb=null;load()}
+function ren(){const s=[...sel][0],n=prompt('Rename',s.split('/').pop());if(n){run('move',s,s.slice(0,s.lastIndexOf('/')+1)+n);load()}}
+function del(){const gone=[...sel].every(s=>s.startsWith(BIN+'/'));if(!confirm((gone?'Permanently delete ':'Move to Recycle Bin: ')+sel.size+' item(s)?'))return;JSON.parse(rf.op('mkdir',BIN,''));sel.forEach(s=>gone?run('delete',s):run('move',s,BIN+'/'+Date.now()+'-'+s.split('/').pop()));load()}
+function star(){sel.forEach(s=>{const x=items.find(i=>s.endsWith('/'+i.n));if(x&&x.d)fav=fav.includes(s)?fav.filter(f=>f!=s):[...fav,s]});localStorage.fav=JSON.stringify(fav);sel.clear();draw()}
+let X,Y;$('m').ontouchstart=e=>{X=e.touches[0].clientX;Y=e.touches[0].clientY};$('m').ontouchend=e=>{const dx=e.changedTouches[0].clientX-X,dy=e.changedTouches[0].clientY-Y;if(Math.abs(dx)>90&&Math.abs(dy)<50){const i=at+(dx<0?1:-1);if(tabs[i])tab(i)}};
 load()
 </script>
