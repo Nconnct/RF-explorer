@@ -11,6 +11,10 @@ public class MainActivity extends Activity {
   static { System.loadLibrary("rfandroid"); }
   static native String nativeOp(String k, String a, String b);
   WebView w;
+  final java.util.concurrent.ExecutorService queue = java.util.concurrent.Executors.newSingleThreadExecutor();
+  @JavascriptInterface public void job(String k, String a, String b) {
+    queue.execute(() -> { String r = nativeOp(k, a, b); w.post(() -> w.evaluateJavascript("done(" + r + ")", null)); });
+  }
   protected void onCreate(Bundle s) {
     super.onCreate(s);
     StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder().build());
@@ -29,6 +33,59 @@ public class MainActivity extends Activity {
   @JavascriptInterface public String op(String k, String a, String b) { return nativeOp(k, a, b); }
   @JavascriptInterface public String root() { return Environment.getExternalStorageDirectory().getPath(); }
   @JavascriptInterface public String space() { File f = Environment.getExternalStorageDirectory(); return f.getUsableSpace() + "," + f.getTotalSpace(); }
+  @JavascriptInterface public String apkList(String path) {
+    try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(path)) {
+      org.json.JSONArray out = new org.json.JSONArray();
+      String abi = Build.SUPPORTED_ABIS[0].replace('-', '_');
+      for (java.util.zip.ZipEntry e : java.util.Collections.list(z.entries())) {
+        String n = e.getName();
+        if (!n.endsWith(".apk")) continue;
+        boolean otherAbi = n.matches(".*(arm64_v8a|armeabi|x86).*") && !n.matches(".*" + abi + "([.\\-].*)");
+        out.put(new org.json.JSONObject().put("n", n).put("on", !otherAbi && !n.startsWith("standalones/") && !n.equals("universal.apk")));
+      }
+      return out.toString();
+    } catch (Exception e) { return "[]"; }
+  }
+  void say(String m) { w.post(() -> w.evaluateJavascript("alert(" + org.json.JSONObject.quote(m) + ")", null)); }
+  void put(android.content.pm.PackageInstaller.Session s, String name, java.io.InputStream in, long size) throws java.io.IOException {
+    try (java.io.InputStream i = in; java.io.OutputStream o = s.openWrite(name, 0, size)) { i.transferTo(o); s.fsync(o); }
+  }
+  @JavascriptInterface public void install(String path, String names) {
+    if (!getPackageManager().canRequestPackageInstalls()) {
+      startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+      return;
+    }
+    queue.execute(() -> {
+      android.content.pm.PackageInstaller pi = getPackageManager().getPackageInstaller();
+      try {
+        int id = pi.createSession(new android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL));
+        try (android.content.pm.PackageInstaller.Session s = pi.openSession(id)) {
+          if (names.isEmpty()) put(s, "base.apk", new java.io.FileInputStream(path), new File(path).length());
+          else try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(path)) {
+            int k = 0;
+            for (String n : names.split("\n")) { java.util.zip.ZipEntry e = z.getEntry(n); put(s, (k++) + ".apk", z.getInputStream(e), e.getSize()); }
+            File obb = new File(Environment.getExternalStorageDirectory(), "Android/obb");
+            for (java.util.zip.ZipEntry e : java.util.Collections.list(z.entries())) {
+              if (!e.getName().endsWith(".obb") || !e.getName().startsWith("Android/obb/")) continue;
+              File t = new File(Environment.getExternalStorageDirectory(), e.getName());
+              if (!t.getCanonicalPath().startsWith(obb.getCanonicalPath() + "/")) continue;
+              t.getParentFile().mkdirs();
+              try (java.io.InputStream i = z.getInputStream(e); java.io.OutputStream o = new java.io.FileOutputStream(t)) { i.transferTo(o); }
+            }
+          }
+          Intent back = new Intent(this, MainActivity.class).setAction("app.rf.INSTALL");
+          s.commit(android.app.PendingIntent.getActivity(this, id, back, android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_MUTABLE).getIntentSender());
+        } catch (Exception e) { pi.abandonSession(id); throw e; }
+      } catch (Exception e) { say("Install failed: " + e.getMessage()); }
+    });
+  }
+  protected void onNewIntent(Intent i) {
+    super.onNewIntent(i);
+    if (!"app.rf.INSTALL".equals(i.getAction())) return;
+    int st = i.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999);
+    if (st == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) startActivity((Intent) i.getParcelableExtra(Intent.EXTRA_INTENT));
+    else say(st == android.content.pm.PackageInstaller.STATUS_SUCCESS ? "Installed" : "Install failed: " + i.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE));
+  }
   @JavascriptInterface public void send(String paths) {
     java.util.ArrayList<Uri> u = new java.util.ArrayList<>();
     for (String p : paths.split("\n")) if (new File(p).isFile()) u.add(Uri.fromFile(new File(p)));

@@ -46,12 +46,50 @@ fn copy(a: &Path, b: &Path) -> io::Result<()> {
     Ok(())
 }
 
+fn add(z: &mut zip::ZipWriter<fs::File>, p: &Path, name: String) -> io::Result<()> {
+    let o = zip::write::SimpleFileOptions::default().large_file(true);
+    let m = fs::symlink_metadata(p)?;
+    if m.is_dir() {
+        z.add_directory(name.as_str(), o)?;
+        for e in fs::read_dir(p)? { let e = e?; add(z, &e.path(), format!("{name}/{}", e.file_name().to_string_lossy()))?; }
+    } else if m.is_file() {
+        z.start_file(name, o)?;
+        io::copy(&mut fs::File::open(p)?, z)?;
+    }
+    Ok(())
+}
+
+fn compress(sources: &str, dest: &str) -> io::Result<()> {
+    let mut z = zip::ZipWriter::new(fs::File::create_new(dest)?);
+    for s in sources.lines() {
+        let p = Path::new(s);
+        if Path::new(dest).starts_with(p) { return Err(io::Error::other("Zip cannot be inside its own source")); }
+        add(&mut z, p, p.file_name().unwrap_or_default().to_string_lossy().into_owned())?;
+    }
+    z.finish()?;
+    Ok(())
+}
+
+fn hash(p: &str) -> io::Result<String> {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    io::copy(&mut fs::File::open(p)?, &mut h)?;
+    Ok(json!({"text": h.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>()}).to_string())
+}
+
 fn op(k: &str, a: &str, b: &str) -> io::Result<String> {
     let (p, q) = (Path::new(a), Path::new(b));
     match k {
         "list" => return list(a),
         "recent" => return Ok(recent(a)),
         "mkdir" => fs::create_dir(p)?,
+        "hash" => return hash(a),
+        "zip" => compress(a, b)?,
+        "unzip" => {
+            let mut z = zip::ZipArchive::new(fs::File::open(p)?)?;
+            fs::create_dir(q)?;
+            z.extract(q)?;
+        }
         "copy" => copy(p, q)?,
         "move" => { if q.exists() { return Err(io::Error::other("Name already exists")); } fs::rename(p, q)? }
         "delete" => if p.is_dir() { fs::remove_dir_all(p)? } else { fs::remove_file(p)? },

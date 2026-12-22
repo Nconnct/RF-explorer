@@ -11,11 +11,14 @@ header,.row{display:flex;gap:8px;align-items:center;padding:6px 10px}header b{fo
 .it{display:flex;gap:12px;align-items:center;padding:9px 6px;border-radius:10px}.it.sel{background:#22436b}.it div{min-width:0;flex:1;overflow-wrap:anywhere}small{display:block;color:#93a0b5}
 .ring{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;flex:none}.ring span{background:#19202b;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:18px}
 nav{display:flex;border-top:1px solid #2c3646}nav button{flex:1;background:none;border:0;font-size:12px}nav .on{background:#1d3354}
+body.black,body.black .card,body.black input,body.black button,body.black .ring span{background:#000}
+#ins{position:fixed;inset:0;background:#000;padding:20px;overflow:auto;display:none}#ins label{display:block;padding:12px 0;overflow-wrap:anywhere}#ins button{margin:12px 8px 0 0}
 </style>
-<header><b>Files Pro</b><button onclick="find()">🔍</button></header>
+<header><b>Files Pro</b><small id="busy"></small><button onclick="black()">🌓</button><button onclick="find()">🔍</button></header>
 <div class="row" id="tabs"></div><div class="row" id="crumb"></div><input id="q" placeholder="Search this folder" oninput="draw()" style="margin:0 10px;display:none">
 <div class="row" id="cmd"></div><main id="m"></main>
 <nav id="nav"></nav>
+<div id="ins"></div>
 <script>
 const R=rf.root(),BIN=R+'/.RecycleBin',$=i=>document.getElementById(i);
 const load_=(k,d)=>{try{return JSON.parse(localStorage[k])}catch(e){return d}};
@@ -27,18 +30,38 @@ function el(tag,cls,html,fn){const e=document.createElement(tag);e.className=cls
 function txt(e,s,v){e.querySelector(s).textContent=v;return e}
 const btn=(label,fn,cls='')=>{const b=el('button',cls,'',fn);b.textContent=label;return b};
 function go(p){if(p!=T().p){T().h.push(T().p);T().p=p}load()}
-function back(){if(sel.size){sel.clear();draw();return true}if(!T().h.length)return false;T().p=T().h.pop();load();return true}
+function back(){if($('ins').style.display=='block'){$('ins').style.display='';return true}if(sel.size){sel.clear();draw();return true}if(!T().h.length)return false;T().p=T().h.pop();load();return true}
 function load(){sel.clear();$('q').value='';const p=T().p;items=p=='recent'?run('recent',R):isDir()?run('list',p):[];localStorage.tabs=JSON.stringify(tabs);localStorage.at=at;draw()}
 function tab(i){at=i;load()}
 function add(p){tabs.push({p,h:[]});tab(tabs.length-1)}
 function close_(i){tabs.splice(i,1);if(i<at||at>=tabs.length)at--;tab(at)}
 function find(){const q=$('q');q.style.display=q.style.display?'':'none';q.value='';if(!q.style.display)q.focus();draw()}
 const size=n=>n>1e9?(n/1e9).toFixed(1)+' GB':n>1e6?(n/1e6).toFixed(1)+' MB':Math.ceil(n/1e3)+' KB';
+let busy=0,last=null,shown=[];
+function black(v){v=document.body.classList.toggle('black',v);localStorage.black=JSON.stringify(v)}
+black(load_('black',false));
+function job(k,a,b=''){busy++;status();rf.job(k,a,b)}
+function status(){$('busy').textContent=busy?'⏳ '+busy:''}
+function done(r){busy--;status();if(r.error)alert(r.error);if(r.text)prompt('SHA-256 (paste a checksum to compare)',r.text);const keep=new Set(sel);load();sel=keep;draw()}
+const base=s=>s.slice(s.lastIndexOf('/')+1);
+function zipUp(){const n=prompt('Zip name','Archive.zip');if(n){job('zip',[...sel].join('\n'),here()+'/'+n);sel.clear();draw()}}
+function unzip(){const s=[...sel][0];job('unzip',s,s.replace(/\.zip$/i,''));sel.clear();draw()}
+function sum(){job('hash',[...sel][0])}
+function batch(){const t=prompt('New name, # = number','File #');if(!t||!t.includes('#'))return;let i=1;for(const s of sel){const b=base(s),d=b.lastIndexOf('.');run('move',s,s.slice(0,s.length-b.length)+t.replace('#',i++)+(d>0?b.slice(d):''))}load()}
+function range(p){const a=shown.indexOf(last),b=shown.indexOf(p);if(a<0)return pick(p);shown.slice(Math.min(a,b),Math.max(a,b)+1).forEach(x=>sel.add(x));draw()}
+function openFile(p){const x=(p.match(/\.(\w+)$/)||[])[1]?.toLowerCase();
+if(x=='aab')return alert('AAB is a publishing format and can’t be installed directly. Convert it to .apks with bundletool.');
+if(x=='obb'){const k=prompt('Package name for this OBB',(base(p).match(/^(?:main|patch)\.\d+\.(.+)\.obb$/i)||[])[1]||'');if(k&&/^\w+(\.\w+)+$/.test(k)){const d=R+'/Android/obb/'+k;JSON.parse(rf.op('mkdir',d,''));job('copy',p,d+'/'+base(p))}return}
+if(!['apk','apks','xapk','apkm'].includes(x))return rf.open(p);
+const list=x=='apk'?[]:JSON.parse(rf.apkList(p));if(x!='apk'&&!list.length)return alert('No APKs found. The file may be encrypted or damaged.');
+const s=$('ins');s.replaceChildren(txt(el('div','','<h3></h3>'),'h3',base(p)));
+for(const a of list){const l=el('label','','<input type="checkbox"> <span></span>');l.firstChild.checked=a.on;l.firstChild.value=a.n;s.append(txt(l,'span',a.n))}
+s.append(btn('Install',()=>{const n=[...s.querySelectorAll('input:checked')].map(i=>i.value);if(list.length&&!n.length)return;s.style.display='';rf.install(p,n.join('\n'))}),btn('Cancel',back));s.style.display='block'}
 function folder(n){const p=R+'/'+n;JSON.parse(rf.op('mkdir',p,''));go(p)}
 function card(title){const c=el('div','card','<h3></h3>');txt(c,'h3',title);$('m').append(c);return c}
-function row(x){const p=(T().p=='recent'?R:T().p)+'/'+x.n;const e=el('div','it'+(sel.has(p)?' sel':''),`<span class="f" style="--c:${x.d?'#e8a62c':'#3b4658'}"></span><div><b></b><small>${x.d?x.s+' items':size(x.s)} · ${new Date(x.t*1000).toLocaleDateString()}</small></div>`,()=>{if(sel.size)pick(p);else x.d?go(p):rf.open(p)});
-e.oncontextmenu=v=>{v.preventDefault();pick(p)};return txt(e,'b',x.n)}
-function pick(p){sel.has(p)?sel.delete(p):sel.add(p);draw()}
+function row(x){const p=(T().p=='recent'?R:T().p)+'/'+x.n;const e=el('div','it'+(sel.has(p)?' sel':''),`<span class="f" style="--c:${x.d?'#e8a62c':'#3b4658'}"></span><div><b></b><small>${x.d?x.s+' items':size(x.s)} · ${new Date(x.t*1000).toLocaleDateString()}</small></div>`,()=>{if(sel.size)pick(p);else x.d?go(p):openFile(p)});
+shown.push(p);e.oncontextmenu=v=>{v.preventDefault();sel.size?range(p):pick(p)};return txt(e,'b',x.n)}
+function pick(p){last=p;sel.has(p)?sel.delete(p):sel.add(p);draw()}
 function home(){const[f,t]=rf.space().split(',').map(Number),u=Math.round((t-f)/t*100);
 card('Internal Storage').append(el('div','row',`<div class="ring" style="background:conic-gradient(#f0625a ${u}%,#2c3646 0)"><span>${u}%</span></div><div><b>${size(t-f)} / ${size(t)}</b><small>${size(f)} free</small></div>`,()=>go(R)));
 const g=el('div','g','');for(const[n,d,c,i]of[['Desktop','Desktop','#2f86f6','🖥'],['Downloads','Download','#22b573','↓'],['Documents','Documents','#2aa9d6','≡'],['Videos','Movies','#8b55e6','▶'],['Pictures','Pictures','#f0a11e','▲'],['Music','Music','#ef5b6b','♪']]){const q=el('div','q',`<span class="f">${i}</span><b>${n}</b>`,()=>folder(d));q.style.setProperty('--c',c);q.oncontextmenu=e=>{e.preventDefault();add(R+'/'+d)};g.append(q)}card('Quick Access Folders').append(g);
@@ -48,15 +71,15 @@ function empty(){JSON.parse(rf.op('mkdir',BIN,''));const l=run('list',BIN);if(!l
 function draw(){const p=T().p;
 $('tabs').replaceChildren(...tabs.map((t,i)=>{const b=btn(name(t.p),()=>tab(i),i==at?'on':'');if(i==at&&tabs.length>1){const x=el('span','',' ✕',e=>{e.stopPropagation();close_(i)});b.append(x)}return b}),btn('+',()=>add('')));
 const parts=[btn('⌂ Home',()=>go(''))];if(isDir()){let a=R;parts.push(btn('Internal Storage',()=>go(R)));for(const s of p.slice(R.length+1).split('/').filter(Boolean)){a+='/'+s;const d=a;parts.push(btn('› '+s,()=>go(d)))}}else if(p)parts.push(btn('› '+name(p),null));$('crumb').replaceChildren(...parts);
-const c=[];if(sel.size){c.push(btn(sel.size+' selected ✕',back,'on'),btn('✂ Cut',()=>clip('move')),btn('⧉ Copy',()=>clip('copy')),btn('🗑 Delete',del),btn('➤ Send',()=>rf.send([...sel].join('\n'))),btn('★ Favorite',star));if(sel.size==1)c.push(btn('Rename',ren),btn('Open in new tab',()=>add([...sel][0])))}else{c.push(btn('⊕ New',mk));if(cb)c.push(btn('Paste '+cb.p.length,paste,'on'));c.push(btn('⇅ '+['Name','Newest','Largest'][sort],()=>{sort=(sort+1)%3;draw()}))}$('cmd').replaceChildren(...c);
-$('m').replaceChildren();const q=$('q').value.toLowerCase();
+const c=[];if(sel.size){c.push(btn(sel.size+' selected ✕',back,'on'),btn('✂ Cut',()=>clip('move')),btn('⧉ Copy',()=>clip('copy')),btn('🗑 Delete',del),btn('➤ Send',()=>rf.send([...sel].join('\n'))),btn('★ Favorite',star));c.push(btn('🗜 Zip',zipUp));if(sel.size>1)c.push(btn('Batch rename',batch));if(sel.size==1&&/\.zip$/i.test([...sel][0]))c.push(btn('Extract',unzip));if(sel.size==1)c.push(btn('SHA-256',sum),btn('Rename',ren),btn('Open in new tab',()=>add([...sel][0])))}else{c.push(btn('⊕ New',mk));if(cb)c.push(btn('Paste '+cb.p.length,paste,'on'));c.push(btn('⇅ '+['Name','Newest','Largest'][sort],()=>{sort=(sort+1)%3;draw()}))}$('cmd').replaceChildren(...c);
+shown=[];$('m').replaceChildren();const q=$('q').value.toLowerCase();
 if(p==''&&!q)home();else if(p=='tools')tools();else{let l=items.filter(x=>x.n.toLowerCase().includes(q)&&x.n[0]!='.');if(sort)l=[...l].sort((a,b)=>sort==1?b.t-a.t:b.s-a.s);l.forEach(x=>$('m').append(row(x)));if(!l.length)$('m').append(el('small','card','Nothing here'))}
 $('nav').replaceChildren(...[['⌂<br>Home',''],['📁<br>Files',R],['🧰<br>Tools','tools'],['🕘<br>Recent','recent']].map(([h,v])=>el('button',(v==R?isDir():p==v)?'on':'',h,()=>go(v))))}
 function mk(){const n=prompt('New folder name');if(n){run('mkdir',here()+'/'+n);load()}}
 function clip(k){cb={k,p:[...sel]};sel.clear();draw()}
-function paste(){if(!isDir())return alert('Open a folder first');cb.p.forEach(a=>run(cb.k,a,here()+'/'+a.split('/').pop()));if(cb.k=='move')cb=null;load()}
+function paste(){if(!isDir())return alert('Open a folder first');cb.p.forEach(a=>job(cb.k,a,here()+'/'+base(a)));if(cb.k=='move')cb=null;draw()}
 function ren(){const s=[...sel][0],n=prompt('Rename',s.split('/').pop());if(n){run('move',s,s.slice(0,s.lastIndexOf('/')+1)+n);load()}}
-function del(){const gone=[...sel].every(s=>s.startsWith(BIN+'/'));if(!confirm((gone?'Permanently delete ':'Move to Recycle Bin: ')+sel.size+' item(s)?'))return;JSON.parse(rf.op('mkdir',BIN,''));sel.forEach(s=>gone?run('delete',s):run('move',s,BIN+'/'+Date.now()+'-'+s.split('/').pop()));load()}
+function del(){const gone=[...sel].every(s=>s.startsWith(BIN+'/'));if(!confirm((gone?'Permanently delete ':'Move to Recycle Bin: ')+sel.size+' item(s)?'))return;JSON.parse(rf.op('mkdir',BIN,''));sel.forEach(s=>gone?job('delete',s):job('move',s,BIN+'/'+Date.now()+'-'+base(s)));sel.clear();draw()}
 function star(){sel.forEach(s=>{const x=items.find(i=>s.endsWith('/'+i.n));if(x&&x.d)fav=fav.includes(s)?fav.filter(f=>f!=s):[...fav,s]});localStorage.fav=JSON.stringify(fav);sel.clear();draw()}
 let X,Y;$('m').ontouchstart=e=>{X=e.touches[0].clientX;Y=e.touches[0].clientY};$('m').ontouchend=e=>{const dx=e.changedTouches[0].clientX-X,dy=e.changedTouches[0].clientY-Y;if(Math.abs(dx)>90&&Math.abs(dy)<50){const i=at+(dx<0?1:-1);if(tabs[i])tab(i)}};
 load()
