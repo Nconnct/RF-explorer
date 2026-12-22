@@ -1,0 +1,11 @@
+[package]
+name = "rfandroid"
+version = "0.1.0"
+edition = "2024"
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+rf-core = { path = "../../crates/rf-core" }
+jni = "0.21"
+serde_json = "1"
+[workspace]

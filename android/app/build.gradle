@@ -1,0 +1,3 @@
+plugins{id "com.android.application" version "8.5.2"}
+android{namespace "app.rf"; compileSdk 34
+defaultConfig{applicationId "app.rf"; minSdk 30; targetSdk 34; versionCode 1; versionName "1.0"}}

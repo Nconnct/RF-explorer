@@ -1,0 +1,39 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+*{box-sizing:border-box;margin:0}body{font:14px "Segoe UI",system-ui;background:#f3f6fb;color:#1b1b1b;height:100vh;display:flex;flex-direction:column}
+.bar{display:flex;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid #e3e6ea}
+button,input{font:inherit;background:none;border:0;color:inherit;padding:8px}
+.box{background:#fff;border:1px solid #e3e6ea;border-radius:6px;flex:1;min-width:0}
+main{flex:1;overflow:auto;padding:10px}h3{font-size:14px;margin:8px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.card{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid #e3e6ea;border-radius:8px;padding:10px;min-width:0}
+.card.sel{background:#cce4f7;border-color:#0067c0}.t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}small{display:block;color:#666}
+i{width:32px;height:25px;border-radius:3px;background:#ffcc4d;border-top:5px solid #e8a820;flex:none}i.f{width:24px;height:30px;margin:0 4px;background:#fff;border:1px solid #888}
+progress{width:100%;height:8px;accent-color:#0067c0}nav{justify-content:space-around;border-top:1px solid #e3e6ea}
+</style>
+<div class="bar"><b style="font-size:18px;flex:1">File Explorer</b></div>
+<div class="bar"><input class="box" id="q" placeholder="Search" oninput="draw()"></div>
+<div class="bar"><button onclick="up()">↑</button><div class="box t" style="padding:8px" id="path"></div><button onclick="load()">⟳</button></div>
+<div class="bar" style="overflow:auto"><button onclick="mk()">⊕ New</button><button onclick="clip('move')">Cut</button><button onclick="clip('copy')">Copy</button><button onclick="paste()">Paste</button><button onclick="ren()">Rename</button><button onclick="del()">Delete</button></div>
+<main id="m"></main><div class="bar" id="st"></div>
+<nav class="bar"><button onclick="go('')">This PC</button><button onclick="go(R+'/Download')">Downloads</button></nav>
+<script>
+const R=rf.root(),$=id=>document.getElementById(id);let cur='',items=[],sel=null,cb=null;
+function run(k,a,b=''){const r=JSON.parse(rf.op(k,a,b));if(r.error){alert(r.error);return[]}return r}
+function go(p){cur=p;sel=null;$('q').value='';load()}
+function load(){items=run('list',cur||R);draw()}
+function up(){if(cur)go(cur==R?'':cur.slice(0,cur.lastIndexOf('/')))}
+const size=n=>n>1e9?(n/1e9).toFixed(1)+' GB':n>1e6?(n/1e6).toFixed(1)+' MB':Math.ceil(n/1e3)+' KB';
+function card(html,tap,hold){const d=document.createElement('div');d.className='card';d.innerHTML=html;d.onclick=tap;d.oncontextmenu=e=>{e.preventDefault();hold&&hold(d)};return d}
+function draw(){const m=$('m'),q=$('q').value.toLowerCase();m.innerHTML='<h3>'+(cur?'':'Folders')+'</h3><div class="grid"></div>';
+$('path').textContent=cur?cur.replace(R,'This PC'):'This PC';const g=m.lastChild;
+const list=items.filter(x=>x.n.toLowerCase().includes(q)&&x.n[0]!='.');
+for(const x of list){const p=(cur||R)+'/'+x.n;const c=card(`<i class="${x.d?'':'f'}"></i><div class="t"><span></span><small>${x.d?x.s+' items':size(x.s)}</small></div>`,()=>x.d?go(p):rf.open(p),d=>{sel=p;g.querySelectorAll('.sel').forEach(e=>e.classList.remove('sel'));d.classList.add('sel')});c.querySelector('span').textContent=x.n;g.append(c)}
+if(!cur){const[f,t]=rf.space().split(',');m.insertAdjacentHTML('beforeend',`<h3>Devices and drives</h3>`);m.append(card(`<div class="t">Internal storage (C:)<progress value="${t-f}" max="${t}"></progress><small>${size(+f)} free of ${size(+t)}</small></div>`,()=>go(R)))}
+$('st').textContent=list.length+' items'}
+function mk(){const n=prompt('New folder name');if(n){run('mkdir',(cur||R)+'/'+n);load()}}
+function clip(k){if(sel)cb={k,p:sel}}
+function paste(){if(cb){run(cb.k,cb.p,(cur||R)+'/'+cb.p.split('/').pop());if(cb.k=='move')cb=null;load()}}
+function ren(){if(!sel)return;const n=prompt('Rename',sel.split('/').pop());if(n){run('move',sel,sel.slice(0,sel.lastIndexOf('/')+1)+n);sel=null;load()}}
+function del(){if(sel&&confirm('Permanently delete '+sel.split('/').pop()+'?')){run('delete',sel);sel=null;load()}}
+load()
+</script>
