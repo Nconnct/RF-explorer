@@ -27,16 +27,21 @@ public class MainActivity extends Activity {
     w.setWebViewClient(new WebViewClient() {
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest q) {
         if (!"thumb.local".equals(q.getUrl().getHost())) return null;
+        File f = new File(q.getUrl().getPath());
         try {
-          File f = new File(q.getUrl().getPath());
-          android.util.Size size = new android.util.Size(192, 192);
-          android.graphics.Bitmap b = f.getName().toLowerCase().matches(".*\\.(mp4|mkv|webm|3gp|mov)")
-              ? android.media.ThumbnailUtils.createVideoThumbnail(f, size, null)
-              : android.media.ThumbnailUtils.createImageThumbnail(f, size, null);
+          android.graphics.Bitmap b = null;
+          if (f.getName().toLowerCase().matches(".*\\.(mp4|mkv|webm|3gp|mov|avi)")) {
+            android.media.MediaMetadataRetriever m = new android.media.MediaMetadataRetriever();
+            try {
+              m.setDataSource(f.getPath());
+              b = m.getScaledFrameAtTime(10000000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 256, 256);
+              if (b == null) b = m.getScaledFrameAtTime(-1, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 256, 256);
+            } finally { m.release(); }
+          } else b = android.media.ThumbnailUtils.createImageThumbnail(f, new android.util.Size(192, 192), null);
           java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
           b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, o);
           return new WebResourceResponse("image/jpeg", null, new java.io.ByteArrayInputStream(o.toByteArray()));
-        } catch (Exception e) { return new WebResourceResponse("image/jpeg", null, new java.io.ByteArrayInputStream(new byte[0])); }
+        } catch (Throwable e) { return new WebResourceResponse("image/jpeg", null, new java.io.ByteArrayInputStream(new byte[0])); }
       }
     });
     w.addJavascriptInterface(this, "rf");

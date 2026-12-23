@@ -32,9 +32,21 @@ fn walk(dir: &Path, root: &Path, depth: u8, out: &mut Vec<(u64, String, u64)>) {
     }
 }
 
-fn recent(root: &str) -> String {
+fn recent(root: &str, kind: &str) -> String {
+    let exts = match kind {
+        "music" => "mp3 m4a aac ogg wav flac opus",
+        "pictures" => "jpg jpeg png gif webp bmp heic",
+        "videos" => "mp4 mkv webm 3gp mov avi",
+        "documents" => "pdf doc docx xls xlsx ppt pptx txt md csv odt ods odp rtf epub",
+        _ => "",
+    };
     let (_, v) = home::recent_files(Path::new(root));
-    json!(v.iter().filter(|f| Path::new(root).join(&f.1).exists()).map(|(t, n, s)| json!({"d": false, "n": n, "s": s, "t": t})).collect::<Vec<_>>()).to_string()
+    let found = v.iter().filter(|f| {
+        let e = Path::new(&f.1).extension().unwrap_or_default().to_string_lossy().to_lowercase();
+        (exts.is_empty() || exts.split(' ').any(|x| x == e)) && Path::new(root).join(&f.1).exists()
+    });
+    let limit = if exts.is_empty() { 50 } else { usize::MAX };
+    json!(found.take(limit).map(|(t, n, s)| json!({"d": false, "n": n, "s": s, "t": t})).collect::<Vec<_>>()).to_string()
 }
 
 fn copy(a: &Path, b: &Path) -> io::Result<()> {
@@ -81,7 +93,8 @@ fn op(k: &str, a: &str, b: &str) -> io::Result<String> {
     let (p, q) = (Path::new(a), Path::new(b));
     match k {
         "list" => return list(a),
-        "recent" => return Ok(recent(a)),
+        "recent" => return Ok(recent(a, "")),
+        "category" => return Ok(recent(a, b)),
         "mkdir" => fs::create_dir(p)?,
         "hash" => return hash(a),
         "read" => {

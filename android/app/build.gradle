@@ -1,3 +1,5 @@
 plugins{id "com.android.application" version "8.5.2"}
 android{namespace "app.rf"; compileSdk 34
-defaultConfig{applicationId "app.rf"; minSdk 30; targetSdk 34; versionCode 1; versionName "1.0"}}
+defaultConfig{applicationId "com.ranys.nuxfiles"; minSdk 30; targetSdk 34; versionCode 1; versionName "1.0"}
+signingConfigs{release{storeFile rootProject.file("release.p12"); storeType "pkcs12"; storePassword System.getenv("KEY_PASSWORD"); keyAlias "nuxfiles"; keyPassword System.getenv("KEY_PASSWORD")}}
+buildTypes{release{signingConfig signingConfigs.release}}}

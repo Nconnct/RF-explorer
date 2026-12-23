@@ -30,9 +30,8 @@ pub fn recent_files(root: &Path) -> (bool, Files) {
         let root = root.to_path_buf();
         std::thread::spawn(move || {
             let mut v = Vec::new();
-            crate::walk(&root, &root, 4, &mut v);
+            crate::walk(&root, &root, 8, &mut v);
             v.sort_by(|a, b| b.0.cmp(&a.0));
-            v.truncate(50);
             *CACHE.lock().unwrap() = (now, false, v);
         });
     }
@@ -48,19 +47,13 @@ const QUICK: [(&str, &str, &str, &str, &str); 6] = [
     ("Music", "Music", "#ef6a7a", "#e0503f", "M33 42V20L47 24M33 42A5 4 0 1 1 33 41"),
 ];
 
-pub fn render(root: &Path, favorites: &str) -> String {
+pub fn render(root: &Path, _favorites: &str) -> String {
     let mut h = String::from(r#"<details class="card" open><summary>Quick access</summary><div class="quick">"#);
     for (name, dir, c1, c2, glyph) in QUICK {
-        h += &format!(r#"<div data-dir="{dir}">{}<b>{name}</b><small>This device</small></div>"#, folder(c1, c2, glyph));
+        h += &format!(r#"<div {}>{}<b>{name}</b><small>This device</small></div>"#, if ["Videos", "Pictures", "Music", "Documents"].contains(&name) { format!(r#"data-go="cat:{}""#, name.to_lowercase()) } else { format!(r#"data-dir="{dir}""#) }, folder(c1, c2, glyph), name = name);
     }
-    h += r#"</div></details><div class="card"><h3>⭐ Favorites ›</h3>"#;
-    let favs: Vec<String> = serde_json::from_str(favorites).unwrap_or_default();
-    if favs.is_empty() { h += "<small>Tap the star to add your favorite folders.</small>"; }
-    for p in favs {
-        let n = p.rsplit('/').next().unwrap_or("");
-        h += &format!(r#"<button data-go="{}">{}</button>"#, esc(&p), esc(n));
-    }
-    h += r#"</div><div class="card"><h3 data-go="recent">🕘 Recent ›</h3>"#;
+    h += r#"</div></details>"#;
+    h += r#"<div class="card"><h3 data-go="recent">🕘 Recent ›</h3>"#;
     let (loading, files) = recent_files(root);
     if loading { h += "<small data-wait>Scanning…</small>"; }
     for (t, rel, _) in files.into_iter().filter(|f| root.join(&f.1).exists()).take(8) {
